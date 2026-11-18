@@ -103,6 +103,7 @@ lib/anon-relay.mjs         1 lượt: 5 hop, breaker, backoff, keep_conversation
 lib/tls-transport.mjs      TLS 1.3 tự dựng (Chrome JA4) + HelloRetryRequest
 lib/chrome-h2.mjs          pool HTTP/2 (scope relay/shared, refcount)
 lib/socks5.mjs             SOCKS5 client (WARP + wireproxy)
+lib/dil-render.mjs         render DIL widget payloads -> markdown (answers are widgets)
 lib/sentinel-gen.mjs       p + proof-of-work
 lib/turnstile-vm.mjs       VM attestation (so/turnstile)
 deploy/                    Dockerfile, supervisor, provision, WARP profiles
