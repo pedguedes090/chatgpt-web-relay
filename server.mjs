@@ -193,6 +193,22 @@ function makeBackend() {
       turns: relays.reduce((a, s) => a + s.relay.stats.turns, 0),
       finalizeVia,
     }),
+    diag() {
+      const pct = (arr, p) => { if (!arr || !arr.length) return null; const s = [...arr].sort((a, b) => a - b); return s[Math.min(s.length - 1, Math.floor(s.length * p))]; };
+      return {
+        egresses: relays.map((s, i) => ({
+          index: i + 1,
+          target: s.socks5 ? ("socks5:" + s.socks5.proxyPort) : "direct",
+          bootstrapped: !!s.relay.bootstrapped,
+          breakerMs: Math.max(0, (s.relay.blockedUntil || 0) - Date.now()),
+          lastHops: s.relay.lastHops || {},
+          hops: Object.fromEntries(Object.entries(s.relay.stats.hops || {}).map(([k, v]) => [k, { n: v.length, p50: pct(v, 0.5), max: Math.max(...v) }])),
+        })),
+        queue: { pending: queue.pending || 0, active: queue.active || 0 },
+        spacingMs: config.turnSpacingMs || 0,
+        timeoutMs: config.requestTimeoutMs || 0,
+      };
+    },
     get ready() { return relays.every((s) => s.relay.bootstrapped); },
 
     // Late discovery: the provision process registers tunnels AFTER this server has
@@ -628,6 +644,11 @@ const server = http.createServer(async function (req, res) {
         res.writeHead(200, { 'content-type': 'text/html; charset=utf-8', 'content-length': buf.length, 'cache-control': 'no-store' });
         res.end(buf);
       });
+    }
+
+    if (req.method === 'GET' && url.pathname === '/api/diag') {
+      const out = (typeof bot.diag === "function") ? bot.diag() : null;
+      return sendJson(res, 200, out || { error: "diag unavailable" });
     }
 
     if (req.method === 'GET' && url.pathname === '/api/stats') {
