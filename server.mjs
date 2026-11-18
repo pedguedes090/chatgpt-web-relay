@@ -266,13 +266,39 @@ function statsSnapshot() {
     errorsByStep: METRICS.errorsByStep,
     errorsByKind: METRICS.errorsByKind,
     retries: METRICS.retries || 0,
+    deduped: METRICS.deduped || 0,
     lastBackoffMs: METRICS.lastBackoffMs || 0,
     queue: { pending: queue.pending, active: queue.active },
     config: { port: config.port, backend: BACKEND, defaultModel: config.defaultModel, apiKeySet: !!config.apiKey },
   };
 }
 // Every turn goes through here so the dashboard sees real numbers.
+// A double-click / double-Enter sends the same prompt twice within a second; without this
+// the queue runs both and burns two quota units for one answer.
+const INFLIGHT = new Map();
+const INFLIGHT_WINDOW_MS = 15000;
 async function recordedAsk(prompt, opts) {
+  const dedupeKey = String(prompt) + "\u0000" + (opts && opts.keepConversation ? "k" : "n");
+  const now = Date.now();
+  for (const [k, v] of INFLIGHT) if (now - v.startedAt > INFLIGHT_WINDOW_MS) INFLIGHT.delete(k);
+  const existing = INFLIGHT.get(dedupeKey);
+  if (existing) {
+    METRICS.deduped = (METRICS.deduped || 0) + 1;
+    return existing.promise;
+  }
+  const entry = { startedAt: now, promise: null };
+  const keep = !!(opts && (opts.keepConversation || opts.keep_conversation));
+  // The queue lives INSIDE the coalesced promise: registering the key before queueing is
+  // what lets a duplicate that arrives while we are still waiting coalesce.
+  entry.promise = queue.run(async function () {
+    if (!keep) await bot.newChat();
+    return await askOnce(prompt, opts);
+  }).finally(function () { if (INFLIGHT.get(dedupeKey) === entry) INFLIGHT.delete(dedupeKey); });
+  INFLIGHT.set(dedupeKey, entry);
+  return entry.promise;
+}
+
+async function askOnce(prompt, opts) {
   const t0 = Date.now();
   const preview = String(prompt || '').slice(0, 120);
   const keep = !!(opts && (opts.keepConversation || opts.keep_conversation));
@@ -402,10 +428,7 @@ async function handleChatCompletions(req, res, raw) {
   const created = Math.floor(Date.now() / 1000);
   const timeoutMs = payload.timeout_ms || config.requestTimeoutMs || 180000;
 
-  const job = queue.run(async function () {
-    if (!keepConversation) await bot.newChat();
-    return await recordedAsk(prompt, { timeoutMs: timeoutMs, keepConversation: keepConversation });
-  });
+  const job = recordedAsk(prompt, { timeoutMs: timeoutMs, keepConversation: keepConversation });
 
   if (!stream) {
     const result = await job;
@@ -456,9 +479,7 @@ async function handleChatCompletions(req, res, raw) {
   req.on('close', function () { closed = true; });
 
   try {
-    const result = await queue.run(async function () {
-      if (!keepConversation) await bot.newChat();
-      return await recordedAsk(prompt, {
+    const result = await recordedAsk(prompt, {
         timeoutMs: timeoutMs,
         keepConversation: keepConversation,
         onDelta: function (delta) {
@@ -467,7 +488,6 @@ async function handleChatCompletions(req, res, raw) {
           writeChunk({ content: delta });
         }
       });
-    });
     if (!closed) {
       // Some upstream paths deliver the answer only in the final event; onDelta then never
       // fires. Emit the whole text once so stream clients always receive the content.
@@ -502,9 +522,9 @@ const TESTER = [
   '</style></head><body><div id="log"></div>',
   '<form id="f"><div class="w"><textarea id="q" placeholder="Ask ChatGPT (no login)..."></textarea><button>Send</button></div></form>',
   '<script>',
-  'var log=document.getElementById("log"),q=document.getElementById("q"),f=document.getElementById("f");',
+  'var log=document.getElementById("log"),q=document.getElementById("q"),f=document.getElementById("f"),busy=false;',
   'function add(cls,txt){var d=document.createElement("div");d.className="m "+cls;d.textContent=txt;log.appendChild(d);window.scrollTo(0,document.body.scrollHeight);return d;}',
-  'f.onsubmit=async function(e){e.preventDefault();var text=q.value.trim();if(!text)return;q.value="";add("u",text);',
+  'f.onsubmit=async function(e){e.preventDefault();if(busy)return;var text=q.value.trim();if(!text)return;busy=true;q.value="";add("u",text);',
   'var out=add("a","...");var acc="";',
   'try{var r=await fetch("/v1/chat/completions",{method:"POST",headers:{"content-type":"application/json"},',
   'body:JSON.stringify({model:"chatgpt-web",stream:true,messages:[{role:"user",content:text}]})});',
@@ -514,7 +534,7 @@ const TESTER = [
   'if(line.indexOf("data: ")===0){var p=line.slice(6);if(p==="[DONE]")continue;try{var j=JSON.parse(p);',
   'if(j.error){acc+="\\n[error] "+j.error.message;}else if(j.choices&&j.choices[0].delta&&j.choices[0].delta.content){acc+=j.choices[0].delta.content;}',
   'out.textContent=acc||"...";}catch(err){}}}}}catch(err){out.textContent="request failed: "+err.message;}',
-  'out.textContent=acc||"(empty)";};',
+  'out.textContent=acc||"(empty)";busy=false;};',
   '</script></body></html>'
 ].join('\n');
 
@@ -578,10 +598,7 @@ const server = http.createServer(async function (req, res) {
       if (!prompt) return sendError(res, 400, 'prompt is required');
       const id = newId();
       const created = Math.floor(Date.now() / 1000);
-      const result = await queue.run(async function () {
-        await bot.newChat();
-        return await recordedAsk(prompt, { timeoutMs: payload.timeout_ms || config.requestTimeoutMs });
-      });
+      const result = await recordedAsk(prompt, { timeoutMs: payload.timeout_ms || config.requestTimeoutMs });
       return sendJson(res, 200, {
         id: id,
         object: 'text_completion',
@@ -628,7 +645,7 @@ const server = http.createServer(async function (req, res) {
       const prompt = contentToText(payload.prompt) || 'Say only: dashboard-ok';
       const t0 = Date.now();
       try {
-        const result = await queue.run(function () { return recordedAsk(prompt, { timeoutMs: config.requestTimeoutMs }); });
+        const result = await recordedAsk(prompt, { timeoutMs: config.requestTimeoutMs });
         return sendJson(res, 200, { ok: true, text: result.text, ms: Date.now() - t0 });
       } catch (err) {
         return sendJson(res, 200, { ok: false, error: String((err && err.message) || err), ms: Date.now() - t0 });
