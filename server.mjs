@@ -5,7 +5,7 @@ import fs from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { ChatGPTWeb } from './lib/chatgpt.mjs';
-import { AnonRelay } from './lib/anon-relay.mjs';
+import { AnonRelay, RelayError } from './lib/anon-relay.mjs';
 import { BrowserFinalizer } from './lib/browser-finalize.mjs';
 
 const ROOT = path.dirname(fileURLToPath(import.meta.url));
@@ -68,7 +68,8 @@ function makeBackend() {
   // wireproxy, or any SOCKS5). Round-robin skips egresses whose breaker is open so a
   // tripped IP stops receiving traffic instead of extending its own penalty.
   const envEgresses = String(process.env.EGRESS_LIST || '').split(',').map((s) => s.trim()).filter(Boolean);
-  const wantDirect = String(process.env.INCLUDE_DIRECT || '') === '1' || envEgresses.length === 0;
+  const directEnv = String(process.env.INCLUDE_DIRECT || '').toLowerCase();
+  const wantDirect = directEnv === '0' ? false : (directEnv === '1' || envEgresses.length === 0);
   const EGRESS_POOL = [
     ...(envEgresses.length ? envEgresses : (config.egresses || [])),
     config.socks5 ? 'socks5://' + (config.socks5.proxyHost ? config.socks5.proxyHost + ':' : '') + (config.socks5.proxyPort || 40000) : null,
@@ -173,6 +174,7 @@ function makeBackend() {
     ask: async (prompt, opts) => {
       let lastErr = null;
       for (let tries = 0; tries < Math.min(3, relays.length); tries++) {
+        if (tries > 0) { METRICS.retries = (METRICS.retries || 0) + 1; }
         let slot;
         try { slot = pickRelay(); } catch (e) { throw e; }
         try {
@@ -181,6 +183,8 @@ function makeBackend() {
         } catch (e) {
           lastErr = e;
           // bootstrap-level failures mean THIS egress is bad; another egress may work
+          const slotName = slot && slot.socks5 ? ('socks5:' + slot.socks5.proxyPort) : (slot && slot.relay ? 'direct' : '?');
+          console.log('[retry] egress ' + slotName + ' failed at ' + (e.step || '?') + ' (' + String(e.message).split('\n')[0].slice(0, 80) + ')');
           if (String(e.step || '') === 'bootstrap' || e.kind === 'stale_session' || e.kind === 'transient') continue;
           throw e;  // quota/blocked: do not burn another egress on the same turn
         }
@@ -226,6 +230,15 @@ function makeBackend() {
             const socks5 = parseSocks5(e);
             const relay = makeRelay(socks5);
             relays.push({ relay, socks5 });
+            // A direct egress is only useful on a residential IP. Once a tunnel is live, the
+            // direct slot is pure liability: it cannot bootstrap from a datacenter and its
+            // Cloudflare tarpit stalls turns for the full timeout.
+            const directIdx = relays.findIndex((s) => !s.socks5);
+            if (directIdx >= 0) {
+              const dead = relays.splice(directIdx, 1)[0];
+              try { dead.relay.close(); } catch (e2) {}
+              console.log("[egress] dropped the direct slot (tunnel present)");
+            }
             console.log("[egress] adopted live egress " + e);
             relay.bootstrap().then(() => { relay.bootstrapped = true; console.log("[egress] adopted egress ready"); }).catch((err) => console.log("[egress] adopted bootstrap failed:", String(err && err.message).split("\\n")[0]));
           }
