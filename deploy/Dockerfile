@@ -15,7 +15,6 @@ COPY package.json server.mjs ./
 COPY config.json ./
 COPY lib lib
 COPY public public
-COPY research/tls-template-chatgpt.json research/tls-template-chatgpt.json
 COPY deploy deploy
 
 ENV NODE_ENV=production
