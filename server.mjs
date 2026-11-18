@@ -296,6 +296,7 @@ function statsSnapshot() {
     errorsByKind: METRICS.errorsByKind,
     retries: METRICS.retries || 0,
     deduped: METRICS.deduped || 0,
+    incomplete: METRICS.incomplete || 0,
     lastBackoffMs: METRICS.lastBackoffMs || 0,
     queue: { pending: queue.pending, active: queue.active },
     config: { port: config.port, backend: BACKEND, defaultModel: config.defaultModel, apiKeySet: !!config.apiKey },
@@ -336,6 +337,7 @@ async function askOnce(prompt, opts) {
     const ms = Date.now() - t0;
     METRICS.turns++;
     METRICS.ok++;
+    if (result && result.complete === false) METRICS.incomplete = (METRICS.incomplete || 0) + 1;
     recordLatency(ms);
     recordRequest({ at: Date.now(), prompt: preview, ms, status: 'ok', kind: null, error: null });
     return result;
@@ -471,7 +473,7 @@ async function handleChatCompletions(req, res, raw) {
       choices: [{
         index: 0,
         message: { role: 'assistant', content: result.text },
-        finish_reason: 'stop'
+        finish_reason: result.complete === false ? 'length' : 'stop'
       }],
       usage: {
         prompt_tokens: promptTokens,
@@ -521,7 +523,7 @@ async function handleChatCompletions(req, res, raw) {
       // Some upstream paths deliver the answer only in the final event; onDelta then never
       // fires. Emit the whole text once so stream clients always receive the content.
       if (sent === 0 && result && result.text) writeChunk({ content: result.text });
-      writeChunk({}, 'stop');
+      writeChunk({}, result && result.complete === false ? 'length' : 'stop');
       res.write('data: [DONE]\n\n');
       res.end();
     }
