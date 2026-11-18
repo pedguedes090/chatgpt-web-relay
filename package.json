@@ -1,0 +1,17 @@
+{
+  "name": "chatgpt-web-api",
+  "version": "2.0.0",
+  "private": true,
+  "type": "module",
+  "description": "OpenAI-compatible API over the anonymous ChatGPT web app. Default backend is pure Node (no browser).",
+  "scripts": {
+    "start": "node server.mjs",
+    "test": "node test.mjs",
+    "test:backoff": "node test-backoff.mjs",
+    "test:stability": "node test-stability.mjs 10",
+    "test:relay": "node test-relay.mjs"
+  },
+  "engines": {
+    "node": ">=22"
+  }
+}

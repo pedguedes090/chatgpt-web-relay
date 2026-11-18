@@ -1,0 +1,11 @@
+{
+  "port": 8787,
+  "host": "0.0.0.0",
+  "apiKey": "",
+  "requestTimeoutMs": 180000,
+  "defaultModel": "chatgpt-web",
+  "backend": "node",
+  "finalizeVia": "rawtls",
+  "tlsTemplatePath": "deploy/tls-template-chrome.bin",
+  "turnSpacingMs": 8000
+}

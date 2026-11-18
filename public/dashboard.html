@@ -1,0 +1,595 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>chatgpt-web-api · dashboard</title>
+<style>
+:root{ --bg:#0b0e13;--bg2:#0d131b;--panel:#111823;--panel2:#0d141d;--line:#1e2937;--line2:#273446; --text:#e6edf3;--muted:#8b9bb0;--dim:#5f7186;--accent:#5b9dff;--ok:#3fb950;--warn:#d29922;--err:#f85149; --mono:ui-monospace,SFMono-Regular,Menlo,Consolas,"Liberation Mono",monospace; --sans:system-ui,-apple-system,"Segoe UI",Roboto,Helvetica,Arial,sans-serif; } *{box-sizing:border-box}
+html,body{margin:0;padding:0} body{background:radial-gradient(1200px 620px at 18% -12%,#12203a 0%,transparent 62%),var(--bg);color:var(--text);font:14px/1.5 var(--sans);-webkit-font-smoothing:antialiased}
+header{position:sticky;top:0;z-index:10;display:flex;align-items:center;justify-content:space-between;gap:14px;flex-wrap:wrap;padding:12px 20px;border-bottom:1px solid var(--line);background:rgba(11,14,19,.84);backdrop-filter:blur(10px)} .brand{display:flex;align-items:center;gap:11px;min-width:0}
+.logo{width:28px;height:28px;border-radius:9px;display:grid;place-items:center;background:linear-gradient(135deg,#2f6feb,#7c4dff);font-size:14px;color:#fff;flex:none} h1{font-size:15px;margin:0;font-weight:600;letter-spacing:.01em;white-space:nowrap}
+.sub{color:var(--dim);font-size:11.5px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis} .meta{display:flex;align-items:center;gap:8px;flex-wrap:wrap}
+.chip{display:inline-flex;align-items:center;gap:7px;padding:5px 11px;border:1px solid var(--line2);border-radius:999px;font-size:12px;color:var(--muted);background:var(--panel2);white-space:nowrap} .chip b{color:var(--text);font-weight:600;font-family:var(--mono);font-size:11.5px}
+.dot{width:7px;height:7px;border-radius:50%;background:var(--dim);flex:none} .chip.live .dot{background:var(--ok);animation:pulse 2.2s infinite}
+.chip.paused .dot{background:var(--warn)} .chip.down .dot{background:var(--err)}
+@keyframes pulse{0%{box-shadow:0 0 0 0 rgba(63,185,80,.55)}70%{box-shadow:0 0 0 7px rgba(63,185,80,0)}100%{box-shadow:0 0 0 0 rgba(63,185,80,0)}} button{font:inherit;font-size:12.5px;color:#fff;background:#2f6feb;border:1px solid #3b7bf5;border-radius:9px;padding:7px 13px;cursor:pointer;transition:filter .15s,transform .05s}
+button:hover{filter:brightness(1.12)} button:active{transform:translateY(1px)}
+button.ghost{background:transparent;border-color:var(--line2);color:var(--muted)} button.ghost:hover{color:var(--text);border-color:#3a4b63}
+button:disabled{opacity:.55;cursor:default;filter:none} .wrap{max-width:1180px;margin:0 auto;padding:20px 18px 64px}
+.banner{display:flex;align-items:center;gap:12px;flex-wrap:wrap;margin:0 0 16px;padding:12px 14px;border:1px solid rgba(248,81,73,.45);background:rgba(248,81,73,.08);border-radius:12px;color:#ffb4ae;font-size:13px} .banner[hidden]{display:none}
+.banner strong{color:#ff7b72;letter-spacing:.02em} .banner .why{color:#e3a5a0;font-family:var(--mono);font-size:11.5px;word-break:break-word;flex:1 1 320px;min-width:0}
+.banner .hint{flex-basis:100%;color:#b98d8a;font-size:11.5px} .banner button{margin-left:auto}
+.cards{display:grid;grid-template-columns:repeat(6,1fr);gap:10px;margin-bottom:14px} .card{background:linear-gradient(180deg,var(--panel),var(--panel2));border:1px solid var(--line);border-radius:12px;padding:12px 13px;min-width:0}
+.card .k{font-size:10px;letter-spacing:.1em;text-transform:uppercase;color:var(--dim);margin-bottom:6px;white-space:nowrap} .card .v{font-size:22px;font-weight:650;font-variant-numeric:tabular-nums;line-height:1.15;white-space:nowrap}
+.card .s{font-size:11px;color:var(--muted);margin-top:3px;min-height:15px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis} .v.ok{color:var(--ok)}.v.warn{color:var(--warn)}.v.err{color:var(--err)}
+.panel{background:var(--panel);border:1px solid var(--line);border-radius:12px;padding:14px 16px;margin-bottom:14px;min-width:0} .panel h2{font-size:11px;letter-spacing:.1em;text-transform:uppercase;color:var(--muted);margin:0 0 12px;font-weight:600;display:flex;align-items:center;gap:8px}
+.panel-head{display:flex;align-items:baseline;justify-content:space-between;gap:12px;margin-bottom:10px;flex-wrap:wrap} .panel-head h2{margin:0}
+.muted{color:var(--muted);font-size:12px} .cols{display:grid;grid-template-columns:1fr 1fr;gap:14px}
+.cols.wide{grid-template-columns:1.15fr .85fr} table{width:100%;border-collapse:collapse;font-size:12.5px}
+th{text-align:left;font-weight:600;font-size:10px;letter-spacing:.09em;text-transform:uppercase;color:var(--dim);padding:0 8px 8px 0;border-bottom:1px solid var(--line)} td{padding:7px 8px 7px 0;border-bottom:1px solid rgba(30,41,55,.6);vertical-align:middle}
+tr:last-child td{border-bottom:0} .num{font-family:var(--mono);font-variant-numeric:tabular-nums;text-align:right;white-space:nowrap}
+.prompt{overflow:hidden;text-overflow:ellipsis;white-space:nowrap;color:#c8d4e3} .req-table{table-layout:fixed}
+.badge{display:inline-block;padding:2px 8px;border-radius:999px;font-size:10px;font-weight:600;letter-spacing:.05em;text-transform:uppercase} .b-ok{color:#56d364;background:rgba(63,185,80,.13);border:1px solid rgba(63,185,80,.3)}
+.b-err{color:#ff7b72;background:rgba(248,81,73,.12);border:1px solid rgba(248,81,73,.32)} .bar{height:5px;border-radius:3px;background:#1b2534;overflow:hidden;min-width:60px}
+.bar i{display:block;height:100%;background:linear-gradient(90deg,#f85149,#d29922)} .empty{color:var(--dim);font-size:12.5px;padding:10px 0}
+.table-wrap{max-height:340px;overflow:auto} .spark-wrap{position:relative;width:100%}
+canvas{display:block;width:100%;height:150px} .legend{display:flex;gap:16px;flex-wrap:wrap;margin-top:8px;font-size:11.5px;color:var(--muted)}
+.legend b{color:var(--text);font-family:var(--mono)} .sw{display:inline-block;width:10px;height:2px;vertical-align:middle;margin-right:5px}
+textarea{width:100%;background:var(--bg2);color:var(--text);border:1px solid var(--line2);border-radius:10px;padding:10px 12px;font:13px/1.5 var(--sans);resize:vertical;min-height:70px;outline:none} textarea:focus{border-color:#3b6fd4;box-shadow:0 0 0 3px rgba(59,111,212,.15)}
+.row{display:flex;align-items:center;gap:8px;margin-top:9px;flex-wrap:wrap} .out{margin:10px 0 0;padding:10px 12px;background:var(--bg2);border:1px solid var(--line);border-radius:10px;font:12px/1.55 var(--mono);white-space:pre-wrap;word-break:break-word;max-height:220px;overflow:auto;color:#c9d6e6}
+.out.small{font-size:11px;max-height:160px;color:var(--muted)} .out.err{color:#ffb4ae;border-color:rgba(248,81,73,.35)}
+dl.cfg{display:grid;grid-template-columns:auto 1fr;gap:7px 14px;margin:0;font-size:12.5px} dl.cfg dt{color:var(--dim)}
+dl.cfg dd{margin:0;font-family:var(--mono);color:#c9d6e6;text-align:right;overflow:hidden;text-overflow:ellipsis;white-space:nowrap} .tag{font-size:9px;letter-spacing:.09em;text-transform:uppercase;color:var(--dim);border:1px solid var(--line2);border-radius:5px;padding:1px 6px;margin-left:6px;font-weight:600}
+details{margin-top:12px} summary{cursor:pointer;color:var(--muted);font-size:12px}
+summary:hover{color:var(--text)} code{font-family:var(--mono);font-size:11.5px;color:#9fc1ff}
+@media(max-width:1000px){.cards{grid-template-columns:repeat(3,1fr)}} @media(max-width:900px){.cols,.cols.wide{grid-template-columns:1fr}}
+@media(max-width:620px){.cards{grid-template-columns:repeat(2,1fr)}.wrap{padding:14px 12px 48px}header{padding:10px 12px}}</style>
+</head>
+<body>
+<header>
+  <div class="brand">
+    <div class="logo">&#9672;</div>
+    <div>
+      <h1>chatgpt-web-api</h1>
+      <div class="sub">relay dashboard &middot; anonymous ChatGPT web backend</div>
+    </div>
+  </div>
+  <div class="meta">
+    <span class="chip" id="backendChip"><span class="dot"></span>backend <b id="backendName">&mdash;</b></span>
+    <span class="chip">uptime <b id="uptimeVal">&mdash;</b></span>
+    <span class="chip live" id="liveChip"><span class="dot"></span><span id="liveText">live</span></span>
+    <button id="pauseBtn" class="ghost">Pause</button>
+  </div>
+</header>
+
+<main class="wrap">
+  <div class="banner" id="banner" role="alert" hidden>
+    <strong>API not available</strong>
+    <span class="why" id="bannerMsg">&mdash;</span>
+    <span class="muted">retrying every 2&nbsp;s</span>
+    <button id="retryBtn" class="ghost">Retry now</button>
+    <span class="hint">The page is served, but <code>/api/*</code> did not answer. Serve it from the API origin (<code>GET /dashboard</code>) or open with <code>?api=http://host:port</code>. Last good data stays on screen.</span>
+  </div>
+
+  <section class="cards" aria-label="summary">
+    <div class="card"><div class="k">turns</div><div class="v" id="cardTurns">&mdash;</div><div class="s" id="cardTurnsSub">waiting for /api/stats</div></div>
+    <div class="card"><div class="k">success rate</div><div class="v" id="cardRate">&mdash;</div><div class="s" id="cardRateSub">&mdash;</div></div>
+    <div class="card"><div class="k">p50 latency</div><div class="v" id="cardP50">&mdash;</div><div class="s" id="cardP50Sub">&mdash;</div></div>
+    <div class="card"><div class="k">p95 latency</div><div class="v" id="cardP95">&mdash;</div><div class="s" id="cardP95Sub">&mdash;</div></div>
+    <div class="card"><div class="k">retries</div><div class="v" id="cardRetries">&mdash;</div><div class="s" id="cardRetriesSub">&mdash;</div></div>
+    <div class="card"><div class="k">queue</div><div class="v" id="cardQueue">&mdash;</div><div class="s" id="cardQueueSub">&mdash;</div></div>
+  </section>
+
+  <section class="panel">
+    <div class="panel-head"><h2>Latency</h2><span class="muted" id="sparkMeta">no samples yet</span></div>
+    <div class="spark-wrap"><canvas id="spark" height="150" aria-label="latency sparkline"></canvas></div>
+    <div class="legend">
+      <span><span class="sw" style="background:#5b9dff"></span>request ms</span>
+      <span><span class="sw" style="background:#3fb950"></span>p50 <b id="lgP50">&mdash;</b></span>
+      <span><span class="sw" style="background:#d29922"></span>p95 <b id="lgP95">&mdash;</b></span>
+      <span><span class="sw" style="background:#f85149"></span>failed</span>
+      <span>min <b id="lgMin">&mdash;</b></span>
+      <span>max <b id="lgMax">&mdash;</b></span>
+    </div>
+  </section>
+
+  <div class="cols">
+    <section class="panel">
+      <h2>Errors by step</h2>
+      <table><thead><tr><th>step</th><th class="num">count</th><th style="width:42%">share</th></tr></thead><tbody id="errStepBody"></tbody></table>
+      <div class="empty" id="errStepEmpty">no errors recorded</div>
+    </section>
+    <section class="panel">
+      <h2>Errors by kind</h2>
+      <table><thead><tr><th>kind</th><th class="num">count</th><th style="width:42%">share</th></tr></thead><tbody id="errKindBody"></tbody></table>
+      <div class="empty" id="errKindEmpty">no errors recorded</div>
+    </section>
+  </div>
+
+  <section class="panel">
+    <div class="panel-head"><h2>Recent requests</h2><span class="muted" id="reqMeta">&mdash;</span></div>
+    <div class="table-wrap">
+      <table class="req-table">
+        <thead><tr><th style="width:80px">time</th><th>prompt</th><th class="num" style="width:88px">duration</th><th style="width:88px">status</th></tr></thead>
+        <tbody id="reqBody"></tbody>
+      </table>
+      <div class="empty" id="reqEmpty">waiting for /api/requests</div>
+    </div>
+  </section>
+
+  <div class="cols wide">
+    <section class="panel">
+      <h2>Test console</h2>
+      <textarea id="testPrompt" rows="3" placeholder="Ask the relay something&hellip; (Ctrl+Enter to send)"></textarea>
+      <div class="row">
+        <button id="sendBtn">Send</button>
+        <button id="resetBtn" class="ghost">Reset session</button>
+        <span class="muted" id="testMeta">POST /api/test</span>
+      </div>
+      <pre class="out" id="testOut">No test sent yet.</pre>
+    </section>
+    <section class="panel">
+      <h2>Config <span class="tag">read-only</span></h2>
+      <dl class="cfg">
+        <dt>port</dt><dd id="cfgPort">&mdash;</dd>
+        <dt>backend</dt><dd id="cfgBackend">&mdash;</dd>
+        <dt>default model</dt><dd id="cfgModel">&mdash;</dd>
+        <dt>api base</dt><dd id="cfgApi">&mdash;</dd>
+        <dt>poll interval</dt><dd id="cfgPoll">2 s</dd>
+      </dl>
+      <details><summary>raw /api/stats</summary><pre class="out small" id="rawStats">&mdash;</pre></details>
+      <p class="muted" style="margin:12px 0 0">Served from <span id="cfgOrigin">&mdash;</span>. Edit <code>config.json</code> to change values.</p>
+    </section>
+  </div>
+</main>
+
+<script>
+(function () {
+  'use strict';
+  var qs = new URLSearchParams(location.search);
+  var API_BASE = (qs.get('api') || (location.protocol === 'file:' ? 'http://127.0.0.1:8787' : '')).replace(/\/+$/, '');
+  var POLL_MS = 2000;
+  var state = { stats: null, requests: [], apiOk: null, err: '', lastGood: 0, statsAt: 0, paused: false };
+  var timer = null, inflight = false, lastReqSig = '';
+
+  function $(id) { return document.getElementById(id); }
+  function txt(id, s) { var n = $(id); if (n) n.textContent = s; }
+  function clear(n) { while (n && n.firstChild) n.removeChild(n.firstChild); }
+  function mk(tag, cls, s) { var n = document.createElement(tag); if (cls) n.className = cls; if (s != null) n.textContent = s; return n; }
+  function num(v, d) { return (typeof v === 'number' && isFinite(v)) ? v : d; }
+
+  function fmtMs(v) {
+    if (v == null || !isFinite(v)) return '\u2014';
+    if (v < 1000) return Math.round(v) + ' ms';
+    return (v / 1000).toFixed(v < 10000 ? 2 : 1) + ' s';
+  }
+  function fmtUptime(ms) {
+    if (!isFinite(ms) || ms < 0) return '\u2014';
+    var s = Math.floor(ms / 1000), d = Math.floor(s / 86400), h = Math.floor(s % 86400 / 3600), m = Math.floor(s % 3600 / 60), sec = s % 60;
+    if (d) return d + 'd ' + h + 'h';
+    if (h) return h + 'h ' + m + 'm';
+    if (m) return m + 'm ' + String(sec).padStart(2, '0') + 's';
+    return sec + 's';
+  }
+  function toDate(at) {
+    if (at == null) return null;
+    var d = typeof at === 'number' ? new Date(at) : new Date(at);
+    return isNaN(d.getTime()) ? null : d;
+  }
+  function fmtClock(at) {
+    var d = toDate(at);
+    return d ? d.toLocaleTimeString([], { hour12: false }) : '\u2014';
+  }
+  function statusInfo(r) {
+    var s = String((r && r.status) || '').toLowerCase();
+    if (s === 'ok' || s === 'success' || s === 'done' || s === '200') return { ok: true, label: 'ok' };
+    if (s) return { ok: false, label: s };
+    return { ok: !(r && r.error), label: (r && r.error) ? 'error' : 'ok' };
+  }
+  function computeLatency(list) {
+    var xs = list.map(function (r) { return Number(r && r.ms); })
+      .filter(function (v) { return isFinite(v) && v >= 0; })
+      .sort(function (a, b) { return a - b; });
+    if (!xs.length) return { min: null, p50: null, p95: null, max: null };
+    function q(p) { return xs[Math.min(xs.length - 1, Math.max(0, Math.round((xs.length - 1) * p)))]; }
+    return { min: xs[0], p50: q(0.5), p95: q(0.95), max: xs[xs.length - 1] };
+  }
+  function countStatus(list) {
+    var ok = 0, failed = 0;
+    list.forEach(function (r) { if (statusInfo(r).ok) ok++; else failed++; });
+    return { ok: ok, failed: failed };
+  }
+  function deriveKinds(list) {
+    var out = {};
+    list.forEach(function (r) {
+      if (statusInfo(r).ok) return;
+      var k = String((r && r.kind) || (r && r.error ? 'error' : 'unknown'));
+      out[k] = (out[k] || 0) + 1;
+    });
+    return out;
+  }
+  function normalizeStats(s) {
+    s = (s && typeof s === 'object') ? s : {};
+    var lat = (s.latency && typeof s.latency === 'object') ? s.latency : null;
+    var computed = computeLatency(state.requests);
+    var counted = countStatus(state.requests);
+    var ok = num(s.ok, null), failed = num(s.failed, null);
+    if (ok == null || failed == null) { ok = counted.ok; failed = counted.failed; }
+    var step = (s.errorsByStep && typeof s.errorsByStep === 'object') ? s.errorsByStep : {};
+    var kind = (s.errorsByKind && typeof s.errorsByKind === 'object') ? s.errorsByKind : deriveKinds(state.requests);
+    return {
+      uptimeMs: num(s.uptimeMs, 0),
+      backend: typeof s.backend === 'string' ? s.backend : '\u2014',
+      turns: num(s.turns, ok + failed),
+      ok: ok,
+      failed: failed,
+      latency: {
+        min: lat && isFinite(lat.min) ? lat.min : computed.min,
+        p50: lat && isFinite(lat.p50) ? lat.p50 : computed.p50,
+        p95: lat && isFinite(lat.p95) ? lat.p95 : computed.p95,
+        max: lat && isFinite(lat.max) ? lat.max : computed.max
+      },
+      errorsByStep: step,
+      errorsByKind: kind,
+      retries: num(s.retries, 0),
+      lastBackoffMs: num(s.lastBackoffMs, 0),
+      queue: (s.queue && typeof s.queue === 'object')
+        ? { pending: num(s.queue.pending, 0), active: num(s.queue.active, 0) }
+        : { pending: 0, active: 0 },
+      config: (s.config && typeof s.config === 'object') ? s.config : {},
+      raw: s
+    };
+  }
+
+  function apiUrl(p) { return API_BASE + p; }
+  function fetchJson(path, opts) {
+    opts = opts || {};
+    var ctl = new AbortController();
+    var to = setTimeout(function () { ctl.abort(); }, opts.timeout || 4000);
+    var init = { method: opts.method || 'GET', signal: ctl.signal, cache: 'no-store', headers: { accept: 'application/json' } };
+    if (opts.body != null) { init.headers['content-type'] = 'application/json'; init.body = JSON.stringify(opts.body); }
+    return fetch(apiUrl(path), init).then(function (res) {
+      return res.text().then(function (t) {
+        if (!res.ok) throw new Error(path + ' \u2192 HTTP ' + res.status + (t ? ' \u00b7 ' + t.replace(/\s+/g, ' ').slice(0, 140) : ''));
+        try { return JSON.parse(t); } catch (e) { throw new Error(path + ' \u2192 non-JSON response'); }
+      });
+    }).finally(function () { clearTimeout(to); });
+  }
+
+  function setVal(id, v, cls) {
+    var n = $(id);
+    if (!n) return;
+    n.textContent = v;
+    n.className = 'v' + (cls ? ' ' + cls : '');
+  }
+  function renderHeader() {
+    var s = state.stats;
+    txt('backendName', s ? s.backend : '\u2014');
+    var chip = $('liveChip');
+    chip.className = 'chip ' + (state.paused ? 'paused' : state.apiOk === false ? 'down' : 'live');
+    txt('liveText', state.paused ? 'paused' : state.apiOk === false ? 'offline' : 'live');
+    txt('pauseBtn', state.paused ? 'Resume' : 'Pause');
+    var up = s ? fmtUptime(s.uptimeMs + (state.paused ? 0 : Date.now() - state.statsAt)) : '\u2014';
+    txt('uptimeVal', up);
+  }
+  function renderCards() {
+    var s = state.stats;
+    if (!s) {
+      ['cardTurns', 'cardRate', 'cardP50', 'cardP95', 'cardRetries', 'cardQueue'].forEach(function (id) { txt(id, '\u2014'); });
+      return;
+    }
+    var total = s.ok + s.failed;
+    var rate = total > 0 ? (s.ok / total) * 100 : null;
+    setVal('cardTurns', s.turns, '');
+    txt('cardTurnsSub', total ? s.ok + ' ok \u00b7 ' + s.failed + ' failed' : 'no turns recorded');
+    setVal('cardRate', rate == null ? '\u2014' : rate.toFixed(1) + '%', rate == null ? '' : rate >= 95 ? 'ok' : rate >= 80 ? 'warn' : 'err');
+    txt('cardRateSub', total ? total + ' completed' : '\u2014');
+    setVal('cardP50', fmtMs(s.latency.p50), '');
+    txt('cardP50Sub', 'min ' + fmtMs(s.latency.min));
+    setVal('cardP95', fmtMs(s.latency.p95), '');
+    txt('cardP95Sub', 'max ' + fmtMs(s.latency.max));
+    setVal('cardRetries', s.retries, s.retries > 0 ? 'warn' : '');
+    txt('cardRetriesSub', s.lastBackoffMs ? 'last backoff ' + fmtMs(s.lastBackoffMs) : 'no backoff yet');
+    setVal('cardQueue', s.queue.pending, s.queue.pending > 0 ? 'warn' : '');
+    txt('cardQueueSub', s.queue.active + ' active');
+  }
+  function niceCeil(v) {
+    if (!isFinite(v) || v <= 0) return 10;
+    var e = Math.pow(10, Math.floor(Math.log10(v))), m = v / e;
+    var steps = [1, 1.2, 1.5, 2, 2.5, 3, 4, 5, 6, 8, 10];
+    for (var i = 0; i < steps.length; i++) if (m <= steps[i]) return steps[i] * e;
+    return 10 * e;
+  }
+  function fmtAxis(v) {
+    if (v >= 1000) return (v / 1000).toFixed(v >= 10000 ? 0 : 1) + 's';
+    return Math.round(v) + 'ms';
+  }
+  function drawSpark() {
+    var c = $('spark');
+    if (!c) return;
+    var wrap = c.parentElement;
+    var dpr = Math.min(2, window.devicePixelRatio || 1);
+    var w = Math.max(280, wrap.clientWidth || 600), h = 150;
+    c.width = Math.round(w * dpr);
+    c.height = Math.round(h * dpr);
+    c.style.height = h + 'px';
+    var g = c.getContext('2d');
+    g.setTransform(dpr, 0, 0, dpr, 0, 0);
+    g.clearRect(0, 0, w, h);
+    var padL = 46, padR = 14, padT = 12, padB = 22;
+    var pw = w - padL - padR, ph = h - padT - padB;
+    var data = state.requests.slice(0, 200).reverse();
+    var pts = data.map(function (r) { return { ms: Number(r && r.ms), ok: statusInfo(r).ok }; })
+      .filter(function (p) { return isFinite(p.ms) && p.ms >= 0; });
+    var lat = state.stats ? state.stats.latency : null;
+    var ymax = 10;
+    pts.forEach(function (p) { if (p.ms > ymax) ymax = p.ms; });
+    if (lat && isFinite(lat.p95) && lat.p95 > ymax) ymax = lat.p95;
+    ymax = niceCeil(ymax * 1.12);
+    g.font = '10px ui-monospace,Consolas,monospace';
+    g.textAlign = 'left';
+    g.textBaseline = 'middle';
+    for (var i = 0; i <= 3; i++) {
+      var y = padT + ph - (ph * i / 3);
+      g.beginPath();
+      g.moveTo(padL, y);
+      g.lineTo(w - padR, y);
+      g.strokeStyle = '#1b2534';
+      g.lineWidth = 1;
+      g.stroke();
+      g.fillStyle = '#5f7186';
+      g.fillText(fmtAxis(ymax * i / 3), 6, y);
+    }
+    g.textBaseline = 'alphabetic';
+    if (!pts.length) {
+      g.fillStyle = '#5f7186';
+      g.font = '12px system-ui,sans-serif';
+      g.textAlign = 'center';
+      g.fillText('no requests recorded yet', padL + pw / 2, padT + ph / 2);
+      g.textAlign = 'left';
+      return;
+    }
+    var n = pts.length;
+    function X(k) { return padL + (n === 1 ? pw / 2 : pw * k / (n - 1)); }
+    function Y(v) { return padT + ph - (Math.min(v, ymax) / ymax) * ph; }
+    function guide(v, color) {
+      if (!isFinite(v)) return;
+      g.save();
+      g.setLineDash([4, 4]);
+      g.strokeStyle = color;
+      g.globalAlpha = 0.55;
+      g.beginPath();
+      g.moveTo(padL, Y(v));
+      g.lineTo(w - padR, Y(v));
+      g.stroke();
+      g.restore();
+    }
+    if (lat) { guide(lat.p50, '#3fb950'); guide(lat.p95, '#d29922'); }
+    var grad = g.createLinearGradient(0, padT, 0, padT + ph);
+    grad.addColorStop(0, 'rgba(91,157,255,.30)');
+    grad.addColorStop(1, 'rgba(91,157,255,0)');
+    g.beginPath();
+    g.moveTo(X(0), padT + ph);
+    pts.forEach(function (p, k) { g.lineTo(X(k), Y(p.ms)); });
+    g.lineTo(X(n - 1), padT + ph);
+    g.closePath();
+    g.fillStyle = grad;
+    g.fill();
+    g.beginPath();
+    pts.forEach(function (p, k) { if (k) g.lineTo(X(k), Y(p.ms)); else g.moveTo(X(k), Y(p.ms)); });
+    g.strokeStyle = '#5b9dff';
+    g.lineWidth = 1.6;
+    g.lineJoin = 'round';
+    g.stroke();
+    pts.forEach(function (p, k) {
+      if (p.ok) return;
+      g.beginPath();
+      g.arc(X(k), Y(p.ms), 2.6, 0, Math.PI * 2);
+      g.fillStyle = '#f85149';
+      g.fill();
+    });
+    var last = pts[n - 1];
+    g.beginPath();
+    g.arc(X(n - 1), Y(last.ms), 3, 0, Math.PI * 2);
+    g.fillStyle = last.ok ? '#5b9dff' : '#f85149';
+    g.fill();
+  }
+  function renderSpark() {
+    var s = state.stats, lat = s ? s.latency : null;
+    txt('lgP50', lat ? fmtMs(lat.p50) : '\u2014');
+    txt('lgP95', lat ? fmtMs(lat.p95) : '\u2014');
+    txt('lgMin', lat ? fmtMs(lat.min) : '\u2014');
+    txt('lgMax', lat ? fmtMs(lat.max) : '\u2014');
+    txt('sparkMeta', state.requests.length ? state.requests.length + ' requests \u00b7 oldest \u2192 newest' : 'no samples yet');
+    drawSpark();
+  }
+  function fillErrTable(bodyId, emptyId, obj) {
+    var body = $(bodyId), empty = $(emptyId);
+    clear(body);
+    var entries = Object.keys(obj || {}).map(function (k) { return [k, Number(obj[k]) || 0]; })
+      .filter(function (e) { return e[1] > 0; })
+      .sort(function (a, b) { return b[1] - a[1]; });
+    empty.hidden = entries.length > 0;
+    if (!entries.length) return;
+    var max = entries[0][1];
+    var frag = document.createDocumentFragment();
+    entries.slice(0, 8).forEach(function (e) {
+      var tr = document.createElement('tr');
+      tr.appendChild(mk('td', null, e[0]));
+      tr.appendChild(mk('td', 'num', String(e[1])));
+      var td = document.createElement('td');
+      var bar = mk('div', 'bar');
+      var fill = mk('i');
+      fill.style.width = Math.max(4, Math.round(e[1] / max * 100)) + '%';
+      bar.appendChild(fill);
+      td.appendChild(bar);
+      tr.appendChild(td);
+      frag.appendChild(tr);
+    });
+    body.appendChild(frag);
+  }
+  function renderErrors() {
+    fillErrTable('errStepBody', 'errStepEmpty', state.stats ? state.stats.errorsByStep : null);
+    fillErrTable('errKindBody', 'errKindEmpty', state.stats ? state.stats.errorsByKind : null);
+  }
+  function renderRequests() {
+    var list = state.requests.slice(0, 60);
+    txt('reqMeta', state.requests.length ? list.length + ' shown \u00b7 ' + state.requests.length + ' retained' : '\u2014');
+    var sig = list.map(function (r) { return [r && r.at, r && r.ms, r && r.status, String((r && r.prompt) || '').length].join(':'); }).join('|');
+    if (sig === lastReqSig) return;
+    lastReqSig = sig;
+    var body = $('reqBody');
+    clear(body);
+    $('reqEmpty').hidden = list.length > 0;
+    var frag = document.createDocumentFragment();
+    list.forEach(function (r) {
+      var st = statusInfo(r);
+      var tr = document.createElement('tr');
+      var tdTime = mk('td', 'num', fmtClock(r && r.at));
+      tdTime.style.textAlign = 'left';
+      tdTime.style.color = 'var(--muted)';
+      tr.appendChild(tdTime);
+      var tdPrompt = document.createElement('td');
+      var full = String((r && r.prompt) || '');
+      var prev = full.replace(/\s+/g, ' ').trim().slice(0, 130) || '\u2014';
+      var p = mk('div', 'prompt', prev);
+      p.title = full.slice(0, 600);
+      tdPrompt.appendChild(p);
+      tr.appendChild(tdPrompt);
+      tr.appendChild(mk('td', 'num', fmtMs(r && r.ms)));
+      var tdStatus = document.createElement('td');
+      tdStatus.appendChild(mk('span', 'badge ' + (st.ok ? 'b-ok' : 'b-err'), st.label));
+      tr.appendChild(tdStatus);
+      frag.appendChild(tr);
+    });
+    body.appendChild(frag);
+  }
+  function renderConfig() {
+    var s = state.stats, c = s ? s.config : {};
+    txt('cfgPort', c.port != null ? String(c.port) : '\u2014');
+    txt('cfgBackend', c.backend || (s && s.backend) || '\u2014');
+    txt('cfgModel', c.defaultModel || '\u2014');
+    txt('cfgApi', API_BASE || location.origin);
+    txt('cfgPoll', (POLL_MS / 1000) + ' s');
+    txt('cfgOrigin', location.protocol === 'file:' ? 'file:// (local)' : location.origin);
+    var raw = s ? JSON.stringify(s.raw, null, 2) : '\u2014';
+    txt('rawStats', raw.length > 4000 ? raw.slice(0, 4000) + '\n\u2026' : raw);
+  }
+  function renderBanner() {
+    var b = $('banner');
+    if (state.apiOk !== false) { b.hidden = true; return; }
+    b.hidden = false;
+    txt('bannerMsg', state.err + (state.lastGood ? ' \u00b7 last good ' + fmtClock(state.lastGood) : ''));
+  }
+  function render() {
+    renderHeader();
+    renderCards();
+    renderSpark();
+    renderErrors();
+    renderRequests();
+    renderConfig();
+    renderBanner();
+  }
+
+  function schedule() {
+    clearTimeout(timer);
+    if (state.paused) return;
+    timer = setTimeout(poll, POLL_MS);
+  }
+  function poll() {
+    if (state.paused || inflight) { schedule(); return; }
+    inflight = true;
+    Promise.all([
+      fetchJson('/api/stats', { timeout: 4000 }),
+      fetchJson('/api/requests', { timeout: 4000 })
+    ]).then(function (res) {
+      var rq = res[1];
+      state.requests = Array.isArray(rq) ? rq : (rq && Array.isArray(rq.requests) ? rq.requests : []);
+      state.stats = normalizeStats(res[0]);
+      state.statsAt = Date.now();
+      state.apiOk = true;
+      state.err = '';
+      state.lastGood = Date.now();
+      render();
+    }).catch(function (e) {
+      state.apiOk = false;
+      state.err = (e && e.name === 'AbortError') ? 'request timed out after 4 s' : String((e && e.message) || e);
+      render();
+    }).finally(function () {
+      inflight = false;
+      schedule();
+    });
+  }
+
+  $('pauseBtn').addEventListener('click', function () {
+    state.paused = !state.paused;
+    render();
+    if (!state.paused) poll();
+  });
+  $('retryBtn').addEventListener('click', function () { poll(); });
+
+  var testBusy = false;
+  function sendTest() {
+    var ta = $('testPrompt');
+    var prompt = ta.value.trim();
+    if (!prompt || testBusy) return;
+    testBusy = true;
+    var btn = $('sendBtn');
+    btn.disabled = true;
+    btn.textContent = 'Sending\u2026';
+    var out = $('testOut');
+    out.className = 'out';
+    out.textContent = '\u2026';
+    txt('testMeta', 'waiting for reply');
+    var t0 = performance.now();
+    fetchJson('/api/test', { method: 'POST', body: { prompt: prompt }, timeout: 180000 }).then(function (r) {
+      var dt = Math.round(performance.now() - t0);
+      out.textContent = (r && typeof r.text === 'string' && r.text) ? r.text : '(empty reply)';
+      if (r && r.ok === false) out.className = 'out err';
+      txt('testMeta', (r && r.ok === false ? 'server error' : 'ok') + ' \u00b7 server ' + fmtMs(r && r.ms) + ' \u00b7 round-trip ' + dt + ' ms');
+    }).catch(function (e) {
+      var dt = Math.round(performance.now() - t0);
+      out.className = 'out err';
+      out.textContent = 'request failed: ' + String((e && e.message) || e);
+      txt('testMeta', 'failed after ' + dt + ' ms');
+    }).finally(function () {
+      testBusy = false;
+      btn.disabled = false;
+      btn.textContent = 'Send';
+    });
+  }
+  $('sendBtn').addEventListener('click', sendTest);
+  $('testPrompt').addEventListener('keydown', function (e) {
+    if ((e.ctrlKey || e.metaKey) && e.key === 'Enter') { e.preventDefault(); sendTest(); }
+  });
+  $('resetBtn').addEventListener('click', function () {
+    var btn = $('resetBtn');
+    btn.disabled = true;
+    txt('testMeta', 'POST /api/reset \u2026');
+    fetchJson('/api/reset', { method: 'POST', body: {}, timeout: 60000 }).then(function () {
+      txt('testMeta', 'session reset');
+      poll();
+    }).catch(function (e) {
+      txt('testMeta', 'reset failed: ' + String((e && e.message) || e));
+    }).finally(function () { btn.disabled = false; });
+  });
+
+  document.addEventListener('visibilitychange', function () {
+    if (!document.hidden && !state.paused) poll();
+  });
+  setInterval(function () {
+    if (state.stats && !state.paused) renderHeader();
+  }, 1000);
+  if (window.ResizeObserver) {
+    new ResizeObserver(function () { drawSpark(); }).observe(document.querySelector('.spark-wrap'));
+  } else {
+    window.addEventListener('resize', drawSpark);
+  }
+
+  render();
+  poll();
+})();
+</script>
+</body>
+</html>

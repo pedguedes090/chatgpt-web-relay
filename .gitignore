@@ -1,0 +1,34 @@
+# runtime data / tunnels
+warp-data/
+warp-repro*/
+egresses-live.json
+
+# secrets (NEVER commit)
+.nf-token
+.nf-svc.json
+.nf-ports.json
+.nf-build-id
+.cred.txt
+.credq.txt
+.chk.txt
+.repro.cmd
+.repro.log
+.child.log
+*.log
+
+# local tests + probes (kept on disk, not in the repo)
+test*.mjs
+bench*.mjs
+stress.mjs
+start.bat
+scratch/
+research/
+
+# build / editor noise
+node_modules/
+.chrome-*/
+.profile*/
+.backup-lib/
+tunnel-lab/
+*.tmp
+__pycache__/
